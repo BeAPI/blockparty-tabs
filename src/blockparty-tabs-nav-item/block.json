@@ -47,11 +47,11 @@
 		},
 		"hasIcon": {
 			"type": "boolean",
-			"value": false
+			"default": false
 		},
 		"hasFocus": {
 			"type": "boolean",
-			"value": false
+			"default": false
 		},
 		"linkId": {
 			"type": "string"
