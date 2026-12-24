@@ -48,6 +48,38 @@ export class TabsAutomatic {
 		}
 
 		this.setSelectedTab( this.firstTab, false );
+		this.initOrientation();
+	}
+
+	/**
+	 * Sidebar layouts stack the tabs vertically from the desktop breakpoint
+	 * (see style.scss): expose it to assistive technologies and enable the
+	 * Up / Down arrows there. Left / Right keep working in every layout.
+	 *
+	 * @return {void}
+	 */
+	initOrientation() {
+		this.isVertical = false;
+
+		const isSidebar =
+			this.tablistNode.classList.contains( 'has-align-sidebar-left' ) ||
+			this.tablistNode.classList.contains( 'has-align-sidebar-right' );
+		if ( ! isSidebar || typeof window.matchMedia !== 'function' ) {
+			return;
+		}
+
+		const mediaQuery = window.matchMedia( '(min-width: 782px)' );
+		const update = () => {
+			this.isVertical = mediaQuery.matches;
+			if ( this.isVertical ) {
+				this.tabnav.setAttribute( 'aria-orientation', 'vertical' );
+			} else {
+				this.tabnav.removeAttribute( 'aria-orientation' );
+			}
+		};
+
+		update();
+		mediaQuery.addEventListener( 'change', update );
 	}
 
 	/**
@@ -129,6 +161,20 @@ export class TabsAutomatic {
 			case 'ArrowRight':
 				this.setSelectedToNextTab( tgt );
 				flag = true;
+				break;
+
+			case 'ArrowUp':
+				if ( this.isVertical ) {
+					this.setSelectedToPreviousTab( tgt );
+					flag = true;
+				}
+				break;
+
+			case 'ArrowDown':
+				if ( this.isVertical ) {
+					this.setSelectedToNextTab( tgt );
+					flag = true;
+				}
 				break;
 
 			case 'Home':
