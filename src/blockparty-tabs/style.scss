@@ -190,4 +190,10 @@
             }
         }
     }
+
+    // Single tab: the tab list is not rendered, the panel border has nothing to separate.
+    // Kept last so it wins over the sidebar borders, child combinators spare nested tabs.
+    &.is-single-tab > #{$block}-panels > #{$block}-panel-item {
+        border: 0;
+    }
 }

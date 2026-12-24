@@ -170,6 +170,12 @@ export class TabsAutomatic {
 export function initTabs() {
 	const tablists = document.querySelectorAll( '.wp-block-blockparty-tabs' );
 	for ( let i = 0; i < tablists.length; i++ ) {
+		// A single tab is rendered without its tab list: nothing to drive.
+		if (
+			! tablists[ i ].querySelector( '.wp-block-blockparty-tabs-nav' )
+		) {
+			continue;
+		}
 		new TabsAutomatic( tablists[ i ] );
 	}
 }
