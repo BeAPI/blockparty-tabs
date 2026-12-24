@@ -38,6 +38,30 @@ function init(): void {
 add_action( 'init', __NAMESPACE__ . '\\init' );
 
 /**
+ * Front: hides the list item wrapping each tab from assistive technologies.
+ *
+ * In a tablist, tabs must be direct children in the accessibility tree; the
+ * implicit listitem role of the `<li>` sits in between. Adding the role at
+ * render time leaves the saved markup unchanged, so existing content keeps
+ * validating in the editor and gets the fix without being saved again.
+ *
+ * @param string $block_content Rendered block.
+ * @return string
+ */
+function render_nav_item_presentation( string $block_content ): string {
+	$processor = new \WP_HTML_Tag_Processor( $block_content );
+	if ( ! $processor->next_tag( 'li' ) || null !== $processor->get_attribute( 'role' ) ) {
+		return $block_content;
+	}
+
+	$processor->set_attribute( 'role', 'presentation' );
+
+	return $processor->get_updated_html();
+}
+
+add_filter( 'render_block_blockparty/tabs-nav-item', __NAMESPACE__ . '\\render_nav_item_presentation' );
+
+/**
  * Default icon blocks allowed inside tab nav items.
  *
  * `core/icon` ships in WordPress 7.0+. Legacy Blockparty / BeAPI icon blocks
