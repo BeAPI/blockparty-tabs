@@ -4,7 +4,7 @@ Tags:              block, tabs, accessibility
 Requires at least: 6.4
 Requires PHP:      8.1
 Tested up to:      7.1
-Stable tag:        2.1.0
+Stable tag:        2.1.1
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,6 +32,15 @@ directory take precedence. For example, `/assets/screenshot-1.png` would win ove
 2. This is the second screen shot
 
 == Changelog ==
+
+= 2.1.1 =
+
+* Hide the tab list on the front end when a tabs block has a single tab and show its panel directly (editor unchanged)
+* Keep tab and panel IDs unique when several tabs blocks share the same position in different parents (existing IDs kept when already unique)
+* Add `role="presentation"` to tab list items on render, for content saved by any version
+* Set `aria-orientation="vertical"` and support Up/Down arrow keys for sidebar layouts on desktop, including content saved before 2.0 (tablist role on the wrapper)
+* Use defaults instead of fixed values for the nav item `hasIcon` and `hasFocus` attributes
+* Run CI Composer installs on PHP 8.2 (dev dependencies only, the plugin still requires PHP 8.1)
 
 = 2.1.0 =
 
