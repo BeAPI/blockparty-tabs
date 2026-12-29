@@ -98,4 +98,193 @@ test.describe( 'Blockparty Tabs frontend', () => {
 		);
 		await expect( page.getByText( 'First panel content' ) ).toBeVisible();
 	} );
+
+	test.describe( 'single tab', () => {
+		let singlePost;
+
+		test.beforeEach( async ( { requestUtils } ) => {
+			// Keep only the first nav item and the first panel.
+			const content = TABS_MARKUP.replace(
+				/<!-- wp:blockparty\/tabs-nav-item {"label":"Second tab"[\s\S]*?<\/ul>/,
+				'</ul>'
+			).replace(
+				/<!-- wp:blockparty\/tabs-panel-item {"panelId":"block-panel-e2e-1"[\s\S]*?<\/section>/,
+				'</section>'
+			);
+			singlePost = await requestUtils.createPost( {
+				title: 'Blockparty Tabs single tab E2E',
+				content,
+				status: 'publish',
+			} );
+		} );
+
+		test.afterEach( async ( { requestUtils } ) => {
+			if ( singlePost?.id ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ singlePost.id }`,
+					params: { force: true },
+				} );
+			}
+		} );
+
+		test( 'shows the content without the tab list', async ( { page } ) => {
+			const errors = [];
+			page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+
+			await page.goto( singlePost.link );
+
+			await expect(
+				page.getByText( 'First panel content' )
+			).toBeVisible();
+			await expect(
+				page.getByText( 'Second panel content' )
+			).toHaveCount( 0 );
+			await expect( page.getByRole( 'tablist' ) ).toHaveCount( 0 );
+			await expect( page.getByRole( 'tab' ) ).toHaveCount( 0 );
+			await expect( page.getByRole( 'tabpanel' ) ).toHaveCount( 0 );
+			await expect(
+				page.locator( '.wp-block-blockparty-tabs' )
+			).toHaveClass( /is-single-tab/ );
+			expect( errors ).toEqual( [] );
+		} );
+
+		test( 'keeps the tab list in the editor', async ( { admin, page } ) => {
+			await admin.editPost( singlePost.id );
+			await page.waitForFunction(
+				() =>
+					window.wp?.data?.select( 'core/block-editor' )?.getBlocks()
+						.length > 0
+			);
+
+			const state = await page.evaluate( () => {
+				const store = window.wp.data.select( 'core/block-editor' );
+				const ids = store.getClientIdsWithDescendants();
+				return {
+					invalid: ids.filter(
+						( id ) => false === store.getBlock( id )?.isValid
+					).length,
+					navItems: ids.filter(
+						( id ) =>
+							'blockparty/tabs-nav-item' ===
+							store.getBlockName( id )
+					).length,
+				};
+			} );
+			expect( state ).toEqual( { invalid: 0, navItems: 1 } );
+		} );
+	} );
+
+	test( 'hides tab list items from assistive technologies', async ( {
+		page,
+	} ) => {
+		await page.goto( post.link );
+
+		const items = page.locator(
+			'.wp-block-blockparty-tabs-nav > .wp-block-blockparty-tabs-nav-item'
+		);
+		await expect( items ).toHaveCount( 3 );
+		for ( let i = 0; i < 3; i += 1 ) {
+			await expect( items.nth( i ) ).toHaveAttribute(
+				'role',
+				'presentation'
+			);
+		}
+		// The tabs are now direct children of the tablist for assistive technologies.
+		await expect(
+			page.getByRole( 'tablist' ).getByRole( 'tab' )
+		).toHaveCount( 3 );
+	} );
+
+	test( 'saved markup stays valid in the editor', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.editPost( post.id );
+		await page.waitForFunction(
+			() =>
+				window.wp?.data?.select( 'core/block-editor' )?.getBlocks()
+					.length > 0
+		);
+
+		const invalidBlocks = await page.evaluate( () => {
+			const store = window.wp.data.select( 'core/block-editor' );
+			return store
+				.getClientIdsWithDescendants()
+				.filter( ( id ) => false === store.getBlock( id )?.isValid )
+				.map( ( id ) => store.getBlockName( id ) );
+		} );
+		expect( invalidBlocks ).toEqual( [] );
+	} );
+
+	test.describe( 'sidebar layout', () => {
+		let sidebarPost;
+
+		test.beforeEach( async ( { requestUtils } ) => {
+			sidebarPost = await requestUtils.createPost( {
+				title: 'Blockparty Tabs sidebar E2E',
+				content: TABS_MARKUP.replace(
+					'<!-- wp:blockparty/tabs -->',
+					'<!-- wp:blockparty/tabs {"mode":"sidebar-left"} -->'
+				).replace( 'has-align-top-left', 'has-align-sidebar-left' ),
+				status: 'publish',
+			} );
+		} );
+
+		test.afterEach( async ( { requestUtils } ) => {
+			if ( sidebarPost?.id ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ sidebarPost.id }`,
+					params: { force: true },
+				} );
+			}
+		} );
+
+		test( 'is vertical on desktop and handles Up / Down', async ( {
+			page,
+		} ) => {
+			await page.setViewportSize( { width: 1280, height: 900 } );
+			await page.goto( sidebarPost.link );
+
+			await expect( page.getByRole( 'tablist' ) ).toHaveAttribute(
+				'aria-orientation',
+				'vertical'
+			);
+
+			const tabs = page.getByRole( 'tab' );
+			await tabs.nth( 0 ).press( 'ArrowDown' );
+			await expect( tabs.nth( 1 ) ).toHaveAttribute(
+				'aria-selected',
+				'true'
+			);
+			await expect( tabs.nth( 1 ) ).toBeFocused();
+			await expect(
+				page.getByText( 'Second panel content' )
+			).toBeVisible();
+
+			await tabs.nth( 1 ).press( 'ArrowUp' );
+			await expect( tabs.nth( 0 ) ).toHaveAttribute(
+				'aria-selected',
+				'true'
+			);
+		} );
+
+		test( 'stays horizontal on mobile', async ( { page } ) => {
+			await page.setViewportSize( { width: 600, height: 900 } );
+			await page.goto( sidebarPost.link );
+
+			await expect( page.getByRole( 'tablist' ) ).not.toHaveAttribute(
+				'aria-orientation',
+				/.*/
+			);
+
+			const tabs = page.getByRole( 'tab' );
+			await tabs.nth( 0 ).press( 'ArrowDown' );
+			await expect( tabs.nth( 0 ) ).toHaveAttribute(
+				'aria-selected',
+				'true'
+			);
+		} );
+	} );
 } );
