@@ -270,6 +270,106 @@ test.describe( 'Blockparty Tabs frontend', () => {
 			);
 		} );
 
+		test( 'sets the orientation on the legacy wrapper tablist', async ( {
+			page,
+			requestUtils,
+		} ) => {
+			// Markup saved before 2.0: role="tablist" on the wrapper, not on the list.
+			const legacy = await requestUtils.createPost( {
+				title: 'Blockparty Tabs legacy sidebar E2E',
+				content: TABS_MARKUP.replace(
+					'<!-- wp:blockparty/tabs -->',
+					'<!-- wp:blockparty/tabs {"mode":"sidebar-left"} -->'
+				)
+					.replace(
+						'<div class="wp-block-blockparty-tabs has-align-top-left">',
+						'<div class="wp-block-blockparty-tabs has-align-sidebar-left" role="tablist">'
+					)
+					.replace(
+						'<ul class="wp-block-blockparty-tabs-nav" role="tablist">',
+						'<ul class="wp-block-blockparty-tabs-nav">'
+					),
+				status: 'publish',
+			} );
+
+			try {
+				await page.setViewportSize( { width: 1280, height: 900 } );
+				await page.goto( legacy.link );
+
+				await expect(
+					page.locator( '.wp-block-blockparty-tabs' )
+				).toHaveAttribute( 'aria-orientation', 'vertical' );
+
+				const tabs = page.getByRole( 'tab' );
+				await tabs.nth( 0 ).press( 'ArrowDown' );
+				await expect( tabs.nth( 1 ) ).toHaveAttribute(
+					'aria-selected',
+					'true'
+				);
+			} finally {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ legacy.id }`,
+					params: { force: true },
+				} );
+			}
+		} );
+
+		test( 'does not apply its orientation to a nested tabs block when it has a single tab', async ( {
+			page,
+			requestUtils,
+		} ) => {
+			const outer = `<!-- wp:blockparty/tabs {"mode":"sidebar-left"} -->
+<div class="wp-block-blockparty-tabs has-align-sidebar-left"><!-- wp:blockparty/tabs-nav -->
+<ul class="wp-block-blockparty-tabs-nav" role="tablist"><!-- wp:blockparty/tabs-nav-item {"label":"Outer tab","linkId":"block-tab-outer-0","panelId":"block-panel-outer-0","index":0} -->
+<li class="wp-block-blockparty-tabs-nav-item is-active"><a id="block-tab-outer-0" role="tab" aria-controls="block-panel-outer-0" aria-selected="true" class="wp-block-blockparty-tabs-nav-link" href="#block-tab-outer-0"><span>Outer tab</span></a></li>
+<!-- /wp:blockparty/tabs-nav-item --></ul>
+<!-- /wp:blockparty/tabs-nav -->
+
+<!-- wp:blockparty/tabs-panels -->
+<section class="wp-block-blockparty-tabs-panels"><!-- wp:blockparty/tabs-panel-item {"panelId":"block-panel-outer-0","linkId":"block-tab-outer-0","index":0} -->
+<div role="tabpanel" tabindex="0" class="wp-block-blockparty-tabs-panel-item is-active" id="block-panel-outer-0" aria-labelledby="block-tab-outer-0"><div class="wp-block-blockparty-tabs-panel-item__inner">${ TABS_MARKUP }</div></div>
+<!-- /wp:blockparty/tabs-panel-item --></section>
+<!-- /wp:blockparty/tabs-panels --></div>
+<!-- /wp:blockparty/tabs -->`;
+			const nested = await requestUtils.createPost( {
+				title: 'Blockparty Tabs nested E2E',
+				content: outer,
+				status: 'publish',
+			} );
+
+			try {
+				await page.setViewportSize( { width: 1280, height: 900 } );
+				await page.goto( nested.link );
+
+				// The outer tab list is not rendered: only the nested one remains.
+				const tablist = page.getByRole( 'tablist' );
+				await expect( tablist ).toHaveCount( 1 );
+				await expect( tablist ).not.toHaveAttribute(
+					'aria-orientation',
+					/.*/
+				);
+
+				const tabs = page.getByRole( 'tab' );
+				await tabs.nth( 0 ).press( 'ArrowDown' );
+				await expect( tabs.nth( 0 ) ).toHaveAttribute(
+					'aria-selected',
+					'true'
+				);
+				await tabs.nth( 0 ).press( 'ArrowRight' );
+				await expect( tabs.nth( 1 ) ).toHaveAttribute(
+					'aria-selected',
+					'true'
+				);
+			} finally {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ nested.id }`,
+					params: { force: true },
+				} );
+			}
+		} );
+
 		test( 'stays horizontal on mobile', async ( { page } ) => {
 			await page.setViewportSize( { width: 600, height: 900 } );
 			await page.goto( sidebarPost.link );

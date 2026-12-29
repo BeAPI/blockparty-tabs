@@ -173,6 +173,42 @@ describe( 'TabsAutomatic', () => {
 		);
 	} );
 
+	it( 'does not drive the tab list of a nested tabs block (single tab parent)', () => {
+		const parent = document.createElement( 'div' );
+		parent.className =
+			'wp-block-blockparty-tabs has-align-sidebar-left is-single-tab';
+		const panels = document.createElement( 'section' );
+		panels.className = 'wp-block-blockparty-tabs-panels';
+		const panel = document.createElement( 'div' );
+		panel.className = 'wp-block-blockparty-tabs-panel-item is-active';
+		panels.appendChild( panel );
+		parent.appendChild( panels );
+		document.body.appendChild( parent );
+		const nested = createTabsMarkup( 2 );
+		panel.appendChild( nested );
+
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = jest.fn( () => ( {
+			matches: true,
+			addEventListener: jest.fn(),
+		} ) );
+		const clickSpy = jest.spyOn( TabsAutomatic.prototype, 'onClick' );
+
+		initTabs();
+		nested.querySelectorAll( 'a[role=tab]' )[ 1 ].click();
+
+		expect(
+			nested
+				.querySelector( '[role=tablist]' )
+				.hasAttribute( 'aria-orientation' )
+		).toBe( false );
+		// Only the nested block's own widget handles its tabs.
+		expect( clickSpy ).toHaveBeenCalledTimes( 1 );
+
+		clickSpy.mockRestore();
+		window.matchMedia = originalMatchMedia;
+	} );
+
 	describe( 'orientation', () => {
 		const originalMatchMedia = window.matchMedia;
 
@@ -229,6 +265,22 @@ describe( 'TabsAutomatic', () => {
 				expect( press( root, 'ArrowRight' ) ).toBe( 'block-tab-0-0' );
 			}
 		);
+
+		it( 'sets the orientation on the legacy wrapper tablist (content saved before 2.0)', () => {
+			mockMatchMedia( true );
+			const root = createTabsMarkup( 3 );
+			root.classList.add( 'has-align-sidebar-left' );
+			root.setAttribute( 'role', 'tablist' );
+			const nav = root.querySelector( '.wp-block-blockparty-tabs-nav' );
+			nav.removeAttribute( 'role' );
+			new TabsAutomatic( root );
+
+			expect( root.getAttribute( 'aria-orientation' ) ).toBe(
+				'vertical'
+			);
+			expect( nav.hasAttribute( 'aria-orientation' ) ).toBe( false );
+			expect( press( root, 'ArrowDown' ) ).toBe( 'block-tab-0-1' );
+		} );
 
 		it( 'stays horizontal in sidebar mode below the desktop breakpoint', () => {
 			mockMatchMedia( false );
