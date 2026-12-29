@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.1.1 - 2026-12-29
+
+- Hide the tab list on the front end when a tabs block has a single tab and show its panel directly (editor unchanged)
+- Keep tab and panel IDs unique when several tabs blocks share the same position in different parents (existing IDs kept when already unique)
+- Add `role="presentation"` to tab list items on render, for content saved by any version
+- Set `aria-orientation="vertical"` and support Up/Down arrow keys for sidebar layouts on desktop
+- Use defaults instead of fixed values for the nav item `hasIcon` and `hasFocus` attributes
+- Run CI Composer installs on PHP 8.2 (dev dependencies only, the plugin still requires PHP 8.1)
+
 ## 2.1.0 - 2026-10-09
 
 - Add WP-CLI command `wp blockparty-tabs migrate-from-tabs-block` to migrate `beapi/tabs*` content to `blockparty/tabs*` (`--dry-run`, `--post-type`, `--posts-per-page`)
