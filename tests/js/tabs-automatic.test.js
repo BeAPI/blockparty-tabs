@@ -5,7 +5,10 @@
 /**
  * Internal dependencies
  */
-import { TabsAutomatic } from '../../src/blockparty-tabs/tabs-automatic';
+import {
+	TabsAutomatic,
+	initTabs,
+} from '../../src/blockparty-tabs/tabs-automatic';
 
 /**
  * Builds a minimal accessible tabs markup tree for unit tests.
@@ -149,5 +152,24 @@ describe( 'TabsAutomatic', () => {
 			} )
 		);
 		expect( tabs[ 0 ].getAttribute( 'aria-selected' ) ).toBe( 'true' );
+	} );
+
+	it( 'skips a tabs block rendered without its tab list (single tab)', () => {
+		const single = document.createElement( 'div' );
+		single.className = 'wp-block-blockparty-tabs is-single-tab';
+		single.innerHTML =
+			'<section class="wp-block-blockparty-tabs-panels"><div class="wp-block-blockparty-tabs-panel-item is-active">Panel</div></section>';
+		document.body.appendChild( single );
+		const root = createTabsMarkup( 2 );
+
+		expect( () => initTabs() ).not.toThrow();
+		expect(
+			single
+				.querySelector( '.wp-block-blockparty-tabs-panel-item' )
+				.classList.contains( 'is-hidden' )
+		).toBe( false );
+		expect( root.querySelectorAll( 'a[aria-selected=true]' ).length ).toBe(
+			1
+		);
 	} );
 } );
