@@ -7,7 +7,7 @@ import {
 	AlignmentControl,
 } from '@wordpress/block-editor';
 import { useEffect } from '@wordpress/element';
-import { select, useSelect } from '@wordpress/data';
+import { select } from '@wordpress/data';
 import {
 	justifyRight,
 	justifyCenter,
@@ -19,6 +19,7 @@ import {
 import './editor.scss';
 import { useSyncTabsActiveForTabsBlock } from './SyncTabsActive';
 import { TabsAddRemoveToolbar } from './TabsAddRemoveControls';
+import useUniqueTabsIndex from './useUniqueTabsIndex';
 
 const DEFAULT_TABS_POSITIONS = [
 	{
@@ -56,11 +57,7 @@ const DEFAULT_TABS_POSITIONS = [
 export default function Edit( { attributes, setAttributes, clientId } ) {
 	useSyncTabsActiveForTabsBlock( clientId );
 
-	const currentIndex = useSelect(
-		( selectStore ) =>
-			selectStore( 'core/block-editor' ).getBlockIndex( clientId ),
-		[ clientId ]
-	);
+	const currentIndex = useUniqueTabsIndex( clientId );
 
 	useEffect( () => {
 		if ( attributes.tabsIndex === currentIndex ) {
