@@ -5,7 +5,10 @@
 /**
  * Internal dependencies
  */
-import { TabsAutomatic } from '../../src/blockparty-tabs/tabs-automatic';
+import {
+	TabsAutomatic,
+	initTabs,
+} from '../../src/blockparty-tabs/tabs-automatic';
 
 /**
  * Builds a minimal accessible tabs markup tree for unit tests.
@@ -149,5 +152,163 @@ describe( 'TabsAutomatic', () => {
 			} )
 		);
 		expect( tabs[ 0 ].getAttribute( 'aria-selected' ) ).toBe( 'true' );
+	} );
+
+	it( 'skips a tabs block rendered without its tab list (single tab)', () => {
+		const single = document.createElement( 'div' );
+		single.className = 'wp-block-blockparty-tabs is-single-tab';
+		single.innerHTML =
+			'<section class="wp-block-blockparty-tabs-panels"><div class="wp-block-blockparty-tabs-panel-item is-active">Panel</div></section>';
+		document.body.appendChild( single );
+		const root = createTabsMarkup( 2 );
+
+		expect( () => initTabs() ).not.toThrow();
+		expect(
+			single
+				.querySelector( '.wp-block-blockparty-tabs-panel-item' )
+				.classList.contains( 'is-hidden' )
+		).toBe( false );
+		expect( root.querySelectorAll( 'a[aria-selected=true]' ).length ).toBe(
+			1
+		);
+	} );
+
+	it( 'does not drive the tab list of a nested tabs block (single tab parent)', () => {
+		const parent = document.createElement( 'div' );
+		parent.className =
+			'wp-block-blockparty-tabs has-align-sidebar-left is-single-tab';
+		const panels = document.createElement( 'section' );
+		panels.className = 'wp-block-blockparty-tabs-panels';
+		const panel = document.createElement( 'div' );
+		panel.className = 'wp-block-blockparty-tabs-panel-item is-active';
+		panels.appendChild( panel );
+		parent.appendChild( panels );
+		document.body.appendChild( parent );
+		const nested = createTabsMarkup( 2 );
+		panel.appendChild( nested );
+
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = jest.fn( () => ( {
+			matches: true,
+			addEventListener: jest.fn(),
+		} ) );
+		const clickSpy = jest.spyOn( TabsAutomatic.prototype, 'onClick' );
+
+		initTabs();
+		nested.querySelectorAll( 'a[role=tab]' )[ 1 ].click();
+
+		expect(
+			nested
+				.querySelector( '[role=tablist]' )
+				.hasAttribute( 'aria-orientation' )
+		).toBe( false );
+		// Only the nested block's own widget handles its tabs.
+		expect( clickSpy ).toHaveBeenCalledTimes( 1 );
+
+		clickSpy.mockRestore();
+		window.matchMedia = originalMatchMedia;
+	} );
+
+	describe( 'orientation', () => {
+		const originalMatchMedia = window.matchMedia;
+
+		/**
+		 * Mocks window.matchMedia with a fixed result.
+		 *
+		 * @param {boolean} matches Whether the media query matches.
+		 */
+		const mockMatchMedia = ( matches ) => {
+			window.matchMedia = jest.fn( () => ( {
+				matches,
+				addEventListener: jest.fn(),
+			} ) );
+		};
+
+		/**
+		 * Dispatches a keydown on the selected tab and returns the new selection.
+		 *
+		 * @param {HTMLElement} root Tabs root element.
+		 * @param {string}      key  Key name.
+		 * @return {string} ID of the selected tab after the key press.
+		 */
+		const press = ( root, key ) => {
+			root.querySelector( 'a[aria-selected=true]' ).dispatchEvent(
+				new KeyboardEvent( 'keydown', {
+					key,
+					bubbles: true,
+					cancelable: true,
+				} )
+			);
+			return root.querySelector( 'a[aria-selected=true]' ).id;
+		};
+
+		afterEach( () => {
+			window.matchMedia = originalMatchMedia;
+		} );
+
+		it.each( [ 'has-align-sidebar-left', 'has-align-sidebar-right' ] )(
+			'is vertical in %s on desktop and handles Up / Down',
+			( modeClass ) => {
+				mockMatchMedia( true );
+				const root = createTabsMarkup( 3 );
+				root.classList.add( modeClass );
+				new TabsAutomatic( root );
+				const nav = root.querySelector( '[role=tablist]' );
+
+				expect( nav.getAttribute( 'aria-orientation' ) ).toBe(
+					'vertical'
+				);
+				expect( press( root, 'ArrowDown' ) ).toBe( 'block-tab-0-1' );
+				expect( press( root, 'ArrowUp' ) ).toBe( 'block-tab-0-0' );
+				expect( press( root, 'ArrowUp' ) ).toBe( 'block-tab-0-2' );
+				// Left / Right keep working.
+				expect( press( root, 'ArrowRight' ) ).toBe( 'block-tab-0-0' );
+			}
+		);
+
+		it( 'sets the orientation on the legacy wrapper tablist (content saved before 2.0)', () => {
+			mockMatchMedia( true );
+			const root = createTabsMarkup( 3 );
+			root.classList.add( 'has-align-sidebar-left' );
+			root.setAttribute( 'role', 'tablist' );
+			const nav = root.querySelector( '.wp-block-blockparty-tabs-nav' );
+			nav.removeAttribute( 'role' );
+			new TabsAutomatic( root );
+
+			expect( root.getAttribute( 'aria-orientation' ) ).toBe(
+				'vertical'
+			);
+			expect( nav.hasAttribute( 'aria-orientation' ) ).toBe( false );
+			expect( press( root, 'ArrowDown' ) ).toBe( 'block-tab-0-1' );
+		} );
+
+		it( 'stays horizontal in sidebar mode below the desktop breakpoint', () => {
+			mockMatchMedia( false );
+			const root = createTabsMarkup( 3 );
+			root.classList.add( 'has-align-sidebar-left' );
+			new TabsAutomatic( root );
+
+			expect(
+				root
+					.querySelector( '[role=tablist]' )
+					.hasAttribute( 'aria-orientation' )
+			).toBe( false );
+			expect( press( root, 'ArrowDown' ) ).toBe( 'block-tab-0-0' );
+		} );
+
+		it( 'ignores Up / Down in top layouts', () => {
+			mockMatchMedia( true );
+			const root = createTabsMarkup( 3 );
+			root.classList.add( 'has-align-top-left' );
+			new TabsAutomatic( root );
+
+			expect(
+				root
+					.querySelector( '[role=tablist]' )
+					.hasAttribute( 'aria-orientation' )
+			).toBe( false );
+			expect( press( root, 'ArrowDown' ) ).toBe( 'block-tab-0-0' );
+			expect( window.matchMedia ).not.toHaveBeenCalled();
+		} );
 	} );
 } );

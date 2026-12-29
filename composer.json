@@ -25,7 +25,7 @@
 			"phpro/grumphp-shim": true
 		},
 		"platform": {
-			"php": "8.1.99"
+			"php": "8.2.99"
 		}
 	},
 	"autoload": {

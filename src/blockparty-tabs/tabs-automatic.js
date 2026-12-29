@@ -8,6 +8,19 @@
  */
 
 /**
+ * Returns the tab list that belongs to a tabs block, ignoring the ones of
+ * nested tabs blocks: a single tab block is rendered without its own list.
+ *
+ * @param {HTMLElement} groupNode Tabs root element.
+ * @return {HTMLElement|undefined} Tab list, if rendered.
+ */
+export function getOwnTabNav( groupNode ) {
+	return Array.from( groupNode.children ).find( ( child ) =>
+		child.classList.contains( 'wp-block-blockparty-tabs-nav' )
+	);
+}
+
+/**
  * Tablist widget that implements ARIA Authoring Practices (automatic activation).
  */
 export class TabsAutomatic {
@@ -22,9 +35,7 @@ export class TabsAutomatic {
 		this.firstTab = null;
 		this.lastTab = null;
 
-		this.tabnav = this.tablistNode.querySelector(
-			'.wp-block-blockparty-tabs-nav'
-		);
+		this.tabnav = getOwnTabNav( this.tablistNode );
 		this.tabs = Array.from( this.tabnav.querySelectorAll( 'a[role=tab]' ) );
 		this.tabpanelsNode = this.tabnav.nextElementSibling;
 
@@ -48,6 +59,45 @@ export class TabsAutomatic {
 		}
 
 		this.setSelectedTab( this.firstTab, false );
+		this.initOrientation();
+	}
+
+	/**
+	 * Sidebar layouts stack the tabs vertically from the desktop breakpoint
+	 * (see style.scss): expose it to assistive technologies and enable the
+	 * Up / Down arrows there. Left / Right keep working in every layout.
+	 *
+	 * @return {void}
+	 */
+	initOrientation() {
+		this.isVertical = false;
+
+		const isSidebar =
+			this.tablistNode.classList.contains( 'has-align-sidebar-left' ) ||
+			this.tablistNode.classList.contains( 'has-align-sidebar-right' );
+		if ( ! isSidebar || typeof window.matchMedia !== 'function' ) {
+			return;
+		}
+
+		// Content saved before 2.0 keeps role="tablist" on the wrapper.
+		const tablist =
+			! this.tabnav.hasAttribute( 'role' ) &&
+			'tablist' === this.tablistNode.getAttribute( 'role' )
+				? this.tablistNode
+				: this.tabnav;
+
+		const mediaQuery = window.matchMedia( '(min-width: 782px)' );
+		const update = () => {
+			this.isVertical = mediaQuery.matches;
+			if ( this.isVertical ) {
+				tablist.setAttribute( 'aria-orientation', 'vertical' );
+			} else {
+				tablist.removeAttribute( 'aria-orientation' );
+			}
+		};
+
+		update();
+		mediaQuery.addEventListener( 'change', update );
 	}
 
 	/**
@@ -131,6 +181,20 @@ export class TabsAutomatic {
 				flag = true;
 				break;
 
+			case 'ArrowUp':
+				if ( this.isVertical ) {
+					this.setSelectedToPreviousTab( tgt );
+					flag = true;
+				}
+				break;
+
+			case 'ArrowDown':
+				if ( this.isVertical ) {
+					this.setSelectedToNextTab( tgt );
+					flag = true;
+				}
+				break;
+
 			case 'Home':
 				this.setSelectedTab( this.firstTab );
 				flag = true;
@@ -170,6 +234,10 @@ export class TabsAutomatic {
 export function initTabs() {
 	const tablists = document.querySelectorAll( '.wp-block-blockparty-tabs' );
 	for ( let i = 0; i < tablists.length; i++ ) {
+		// A single tab is rendered without its tab list: nothing to drive.
+		if ( ! getOwnTabNav( tablists[ i ] ) ) {
+			continue;
+		}
 		new TabsAutomatic( tablists[ i ] );
 	}
 }

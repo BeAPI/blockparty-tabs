@@ -4,7 +4,7 @@
  * Description:       Accessible Tabs block for WordPress gutenberg.
  * Requires at least: 6.4
  * Requires PHP:      8.1
- * Version:           2.1.0
+ * Version:           2.1.1
  * Author:            Be API Technical team
  * Author URI:        https://beapi.fr
  * License:           GPL-2.0-or-later
@@ -20,7 +20,7 @@ if ( is_readable( __DIR__ . '/vendor/autoload.php' ) ) {
 	include_once __DIR__ . '/vendor/autoload.php';
 }
 
-define( 'BLOCKPARTY_TABS_VERSION', '2.1.0' );
+define( 'BLOCKPARTY_TABS_VERSION', '2.1.1' );
 define( 'BLOCKPARTY_TABS_URL', plugin_dir_url( __FILE__ ) );
 define( 'BLOCKPARTY_TABS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BLOCKPARTY_TABS_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -36,6 +36,30 @@ function init(): void {
 }
 
 add_action( 'init', __NAMESPACE__ . '\\init' );
+
+/**
+ * Front: hides the list item wrapping each tab from assistive technologies.
+ *
+ * In a tablist, tabs must be direct children in the accessibility tree; the
+ * implicit listitem role of the `<li>` sits in between. Adding the role at
+ * render time leaves the saved markup unchanged, so existing content keeps
+ * validating in the editor and gets the fix without being saved again.
+ *
+ * @param string $block_content Rendered block.
+ * @return string
+ */
+function render_nav_item_presentation( string $block_content ): string {
+	$processor = new \WP_HTML_Tag_Processor( $block_content );
+	if ( ! $processor->next_tag( 'li' ) || null !== $processor->get_attribute( 'role' ) ) {
+		return $block_content;
+	}
+
+	$processor->set_attribute( 'role', 'presentation' );
+
+	return $processor->get_updated_html();
+}
+
+add_filter( 'render_block_blockparty/tabs-nav-item', __NAMESPACE__ . '\\render_nav_item_presentation' );
 
 /**
  * Default icon blocks allowed inside tab nav items.
@@ -152,6 +176,93 @@ function allow_attributes( $tags, $context ) {
 }
 
 add_filter( 'wp_kses_allowed_html', __NAMESPACE__ . '\\allow_attributes', 10, 2 );
+
+/**
+ * Tells whether a container block (`blockparty/tabs-nav` or
+ * `blockparty/tabs-panels`) holds exactly one item.
+ *
+ * @param array $block Parsed block.
+ * @return bool
+ */
+function has_single_item( array $block ): bool {
+	return isset( $block['innerBlocks'] ) && 1 === count( $block['innerBlocks'] );
+}
+
+/**
+ * Front: drops the tab list when the tabs block holds a single tab.
+ *
+ * A tab list with one tab is useless and screen readers announce
+ * "tab 1 of 1". The editor keeps the full markup so a second tab can be added.
+ *
+ * @param string $block_content Rendered block.
+ * @param array  $block         Parsed block.
+ * @return string
+ */
+function render_single_tab_nav( string $block_content, array $block ): string {
+	return has_single_item( $block ) ? '' : $block_content;
+}
+
+add_filter( 'render_block_blockparty/tabs-nav', __NAMESPACE__ . '\\render_single_tab_nav', 10, 2 );
+
+/**
+ * Front: shows the only panel as plain content when the tabs block holds a
+ * single tab, without the tabpanel semantics that would point to the removed tab.
+ *
+ * @param string $block_content Rendered block.
+ * @param array  $block         Parsed block.
+ * @return string
+ */
+function render_single_tab_panels( string $block_content, array $block ): string {
+	if ( ! has_single_item( $block ) ) {
+		return $block_content;
+	}
+
+	$processor = new \WP_HTML_Tag_Processor( $block_content );
+	if ( ! $processor->next_tag( [ 'class_name' => 'wp-block-blockparty-tabs-panel-item' ] ) ) {
+		return $block_content;
+	}
+
+	$processor->remove_attribute( 'role' );
+	$processor->remove_attribute( 'tabindex' );
+	$processor->remove_attribute( 'aria-labelledby' );
+	$processor->remove_class( 'is-hidden' );
+	$processor->add_class( 'is-active' );
+
+	return $processor->get_updated_html();
+}
+
+add_filter( 'render_block_blockparty/tabs-panels', __NAMESPACE__ . '\\render_single_tab_panels', 10, 2 );
+
+/**
+ * Front: flags the tabs block holding a single tab, for styles and scripts.
+ *
+ * Also drops the tablist role and label that 1.x markup put on the wrapper.
+ *
+ * @param string $block_content Rendered block.
+ * @param array  $block         Parsed block.
+ * @return string
+ */
+function render_single_tab_wrapper( string $block_content, array $block ): string {
+	$nav = $block['innerBlocks'][0] ?? [];
+	if ( 'blockparty/tabs-nav' !== ( $nav['blockName'] ?? '' ) || ! has_single_item( $nav ) ) {
+		return $block_content;
+	}
+
+	$processor = new \WP_HTML_Tag_Processor( $block_content );
+	if ( ! $processor->next_tag() ) {
+		return $block_content;
+	}
+
+	$processor->add_class( 'is-single-tab' );
+	if ( 'tablist' === $processor->get_attribute( 'role' ) ) {
+		$processor->remove_attribute( 'role' );
+		$processor->remove_attribute( 'aria-label' );
+	}
+
+	return $processor->get_updated_html();
+}
+
+add_filter( 'render_block_blockparty/tabs', __NAMESPACE__ . '\\render_single_tab_wrapper', 10, 2 );
 
 /**
  * Polyfill the `react-jsx-runtime` script for WordPress versions before 6.6.
